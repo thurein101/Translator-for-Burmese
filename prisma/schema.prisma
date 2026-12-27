@@ -1,0 +1,181 @@
+// Prisma 7 schema for Myanmar-First Multilingual Translation Platform
+// Datasource URL is provided by prisma7.config.ts from DATABASE_URL.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Better Auth core models (match better-auth@1.7.6 Prisma adapter)
+// ---------------------------------------------------------------------------
+
+model User {
+  id            String    @id
+  name          String
+  email         String    @unique
+  emailVerified Boolean   @default(false)
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  sessions     Session[]
+  accounts     Account[]
+  translations Translation[]
+  favorites    Favorite[]
+  preferences  UserPreference?
+  usageLogs    UsageLog[]
+
+  @@map("user")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+// ---------------------------------------------------------------------------
+// Translation domain
+// ---------------------------------------------------------------------------
+
+enum TranslationInputType {
+  TEXT
+  VOICE
+}
+
+model Translation {
+  id               String               @id @default(cuid())
+  userId           String
+  user             User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sourceText       String               @db.Text
+  translatedText   String               @db.Text
+  sourceLanguage   String
+  targetLanguage   String
+  detectedLanguage String?
+  provider         String
+  inputType        TranslationInputType @default(TEXT)
+  contentHash      String
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  favorites Favorite[]
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, contentHash])
+  @@map("translation")
+}
+
+model Favorite {
+  id            String      @id @default(cuid())
+  userId        String
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  translationId String
+  translation   Translation @relation(fields: [translationId], references: [id], onDelete: Cascade)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@unique([userId, translationId])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("favorite")
+}
+
+model UserPreference {
+  userId                String   @id
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  defaultSourceLanguage String   @default("auto")
+  defaultTargetLanguage String   @default("my")
+  interfaceLanguage     String   @default("my")
+  themePreference       String   @default("system")
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@map("user_preference")
+}
+
+// ---------------------------------------------------------------------------
+// Safe usage telemetry & persistent rate limiting (no raw content or secrets)
+// ---------------------------------------------------------------------------
+
+enum UsageAction {
+  TRANSLATE_TEXT
+  TRANSLATE_VOICE
+  SPEECH_RECOGNIZE_BROWSER
+  SPEECH_RECOGNIZE_CLOUD
+}
+
+model UsageLog {
+  id             String      @id @default(cuid())
+  userId         String?
+  user           User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  anonymousKey   String?
+  action         UsageAction
+  provider       String?
+  sourceLanguage String?
+  targetLanguage String?
+  inputCharacters Int
+  success        Boolean
+  errorCode      String?
+  createdAt      DateTime    @default(now())
+
+  @@index([createdAt])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([anonymousKey, createdAt])
+  @@map("usage_log")
+}
+
+model RateLimitBucket {
+  key         String   @id
+  action      String
+  windowStart DateTime
+  count       Int      @default(0)
+  expiresAt   DateTime
+
+  @@index([expiresAt])
+  @@map("rate_limit_bucket")
+}

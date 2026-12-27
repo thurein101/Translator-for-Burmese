@@ -1,0 +1,134 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --font-sans: var(--font-sans);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.35);
+}
+
+:root {
+  color-scheme: light;
+  --background: oklch(0.982 0.003 250);
+  --foreground: oklch(0.22 0.012 255);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.22 0.012 255);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.22 0.012 255);
+  --primary: oklch(0.28 0.02 255);
+  --primary-foreground: oklch(0.985 0.002 250);
+  --secondary: oklch(0.962 0.004 250);
+  --secondary-foreground: oklch(0.28 0.015 255);
+  --muted: oklch(0.958 0.004 250);
+  --muted-foreground: oklch(0.50 0.012 255);
+  --accent: oklch(0.948 0.005 250);
+  --accent-foreground: oklch(0.24 0.015 255);
+  --destructive: oklch(0.56 0.2 27);
+  --border: oklch(0.89 0.006 255);
+  --input: oklch(0.88 0.006 255);
+  --ring: oklch(0.56 0.03 255);
+  --radius: 0.75rem;
+  --shadow-card: 0 1px 2px oklch(0.22 0.01 255 / 0.04),
+    0 8px 24px oklch(0.22 0.01 255 / 0.06);
+  --shadow-control: 0 1px 2px oklch(0.22 0.01 255 / 0.06);
+  --shadow-button-hover: 0 6px 16px oklch(0.22 0.01 255 / 0.12);
+  --overlay: oklch(0.22 0.01 255 / 0.16);
+  --font-sans: "Inter", "Noto Sans Myanmar", "Padauk", "Pyidaungsu", "Myanmar3",
+    "Noto Sans Thai", "Noto Sans", system-ui, -apple-system, sans-serif;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.17 0.012 255);
+  --foreground: oklch(0.96 0.004 250);
+  --card: oklch(0.215 0.012 255);
+  --card-foreground: oklch(0.96 0.004 250);
+  --popover: oklch(0.225 0.012 255);
+  --popover-foreground: oklch(0.96 0.004 250);
+  --primary: oklch(0.93 0.005 250);
+  --primary-foreground: oklch(0.2 0.012 255);
+  --secondary: oklch(0.28 0.012 255);
+  --secondary-foreground: oklch(0.96 0.004 250);
+  --muted: oklch(0.27 0.01 255);
+  --muted-foreground: oklch(0.74 0.008 250);
+  --accent: oklch(0.30 0.014 255);
+  --accent-foreground: oklch(0.96 0.004 250);
+  --destructive: oklch(0.66 0.19 24);
+  --border: oklch(1 0 0 / 14%);
+  --input: oklch(1 0 0 / 16%);
+  --ring: oklch(0.68 0.02 255);
+  --shadow-card: 0 1px 2px oklch(0 0 0 / 0.2),
+    0 10px 28px oklch(0 0 0 / 0.28);
+  --shadow-control: 0 1px 2px oklch(0 0 0 / 0.25);
+  --shadow-button-hover: 0 8px 20px oklch(0 0 0 / 0.35);
+  --overlay: oklch(0 0 0 / 0.55);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    @apply font-sans scroll-smooth;
+    font-family: var(--font-sans);
+    /* Extra leading for Myanmar and Southeast Asian combining glyphs */
+    line-height: 1.75;
+    text-rendering: optimizeLegibility;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  ::selection {
+    background: color-mix(in oklch, var(--primary) 18%, transparent);
+  }
+
+  html[lang="en"] {
+    line-height: 1.55;
+  }
+
+  html[lang="my"] {
+    line-height: 1.8;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+
+  textarea,
+  input,
+  button,
+  select {
+    font: inherit;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+}
