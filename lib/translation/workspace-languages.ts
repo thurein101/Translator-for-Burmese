@@ -1,5 +1,6 @@
 import {
   AUTO_LANGUAGE,
+  LANGUAGE_CODES,
   type LanguageCode,
   type SourceLanguageCode,
 } from "@/lib/translation/language-registry";
@@ -16,8 +17,51 @@ export type WorkspaceLanguages = {
   targetLanguage: LanguageCode;
 };
 
+export const DEFAULT_WORKSPACE_LANGUAGES: WorkspaceLanguages = {
+  sourceLanguage: AUTO_LANGUAGE,
+  targetLanguage: "my",
+};
+
 let cachedRaw: string | null | undefined;
 let cachedSelection: WorkspaceLanguages | null = null;
+
+function pickAlternativeTarget(source: LanguageCode): LanguageCode {
+  if (source !== "en") return "en";
+  return LANGUAGE_CODES.find((code) => code !== source) ?? "my";
+}
+
+function pickAlternativeSource(target: LanguageCode): LanguageCode {
+  if (target !== "en") return "en";
+  return LANGUAGE_CODES.find((code) => code !== target) ?? "my";
+}
+
+/**
+ * Resolve a language pair so source and target are never identical.
+ * `changed` indicates which side the user just changed; the other side is adjusted.
+ */
+export function resolveLanguagePair(
+  next: WorkspaceLanguages,
+  changed: "source" | "target" | "both" = "both",
+): WorkspaceLanguages {
+  const source = sourceLanguageSchema.safeParse(next.sourceLanguage).success
+    ? next.sourceLanguage
+    : DEFAULT_WORKSPACE_LANGUAGES.sourceLanguage;
+  const target = targetLanguageSchema.safeParse(next.targetLanguage).success
+    ? next.targetLanguage
+    : DEFAULT_WORKSPACE_LANGUAGES.targetLanguage;
+
+  if (source !== AUTO_LANGUAGE && source === target) {
+    if (changed === "source") {
+      return { sourceLanguage: source, targetLanguage: pickAlternativeTarget(source) };
+    }
+    if (changed === "target") {
+      return { sourceLanguage: pickAlternativeSource(target), targetLanguage: target };
+    }
+    return { sourceLanguage: source, targetLanguage: pickAlternativeTarget(source) };
+  }
+
+  return { sourceLanguage: source, targetLanguage: target };
+}
 
 function normalize(value: unknown): WorkspaceLanguages | null {
   if (!value || typeof value !== "object") return null;
@@ -25,11 +69,13 @@ function normalize(value: unknown): WorkspaceLanguages | null {
   const source = sourceLanguageSchema.safeParse(v.sourceLanguage);
   const target = targetLanguageSchema.safeParse(v.targetLanguage);
   if (!source.success || !target.success) return null;
-  if (source.data !== AUTO_LANGUAGE && source.data === target.data) return null;
-  return { sourceLanguage: source.data, targetLanguage: target.data };
+  return resolveLanguagePair(
+    { sourceLanguage: source.data, targetLanguage: target.data },
+    "both",
+  );
 }
 
-/** Returns the active workspace language selection, independent of Settings defaults. */
+/** Returns the active/shared translation language selection. */
 export function readWorkspaceLanguages(): WorkspaceLanguages | null {
   if (typeof window === "undefined") return null;
   try {

@@ -44,7 +44,9 @@ import {
   type SourceLanguageCode,
 } from "@/lib/translation/language-registry";
 import {
+  DEFAULT_WORKSPACE_LANGUAGES,
   readWorkspaceLanguages,
+  resolveLanguagePair,
   subscribeWorkspaceLanguages,
   writeWorkspaceLanguages,
   type WorkspaceLanguages,
@@ -152,8 +154,8 @@ export function TranslationWorkspace({ languages }: { languages: readonly Public
     resolver: zodResolver(formSchema),
     defaultValues: {
       sourceText: "",
-      sourceLanguage: AUTO_LANGUAGE,
-      targetLanguage: "my",
+      sourceLanguage: DEFAULT_WORKSPACE_LANGUAGES.sourceLanguage,
+      targetLanguage: DEFAULT_WORKSPACE_LANGUAGES.targetLanguage,
     },
   });
 
@@ -172,11 +174,21 @@ export function TranslationWorkspace({ languages }: { languages: readonly Public
     currentKeyRef.current = currentKey;
   }, [prefs, currentKey]);
 
+  // Keep Home in sync with the shared workspace language pair (Settings/Home/other tabs).
   useEffect(() => {
-    if (workspaceLanguages) {
-      initializedLanguagesRef.current = true;
+    if (!workspaceLanguages) return;
+    initializedLanguagesRef.current = true;
+    const currentSource = form.getValues("sourceLanguage");
+    const currentTarget = form.getValues("targetLanguage");
+    if (
+      currentSource === workspaceLanguages.sourceLanguage &&
+      currentTarget === workspaceLanguages.targetLanguage
+    ) {
+      return;
     }
-  }, [workspaceLanguages]);
+    form.setValue("sourceLanguage", workspaceLanguages.sourceLanguage, { shouldValidate: true });
+    form.setValue("targetLanguage", workspaceLanguages.targetLanguage, { shouldValidate: true });
+  }, [workspaceLanguages, form]);
 
   useEffect(() => {
     if (!mounted || initializedLanguagesRef.current) return;
@@ -192,12 +204,15 @@ export function TranslationWorkspace({ languages }: { languages: readonly Public
     }
 
     const defaults = isAuthenticated
-      ? preferences ?? { defaultSourceLanguage: AUTO_LANGUAGE, defaultTargetLanguage: "my" }
+      ? preferences ?? {
+          defaultSourceLanguage: DEFAULT_WORKSPACE_LANGUAGES.sourceLanguage,
+          defaultTargetLanguage: DEFAULT_WORKSPACE_LANGUAGES.targetLanguage,
+        }
       : readGuestPrefs();
-    const next: WorkspaceLanguages = {
+    const next = resolveLanguagePair({
       sourceLanguage: defaults.defaultSourceLanguage,
       targetLanguage: defaults.defaultTargetLanguage,
-    };
+    });
     initializedLanguagesRef.current = true;
     form.setValue("sourceLanguage", next.sourceLanguage, { shouldValidate: true });
     form.setValue("targetLanguage", next.targetLanguage, { shouldValidate: true });
@@ -389,17 +404,24 @@ export function TranslationWorkspace({ languages }: { languages: readonly Public
     writeWorkspaceLanguages(next);
   }
 
+  function applyWorkspaceLanguages(next: WorkspaceLanguages) {
+    form.setValue("sourceLanguage", next.sourceLanguage, { shouldValidate: true });
+    form.setValue("targetLanguage", next.targetLanguage, { shouldValidate: true });
+    persistActiveLanguages(next);
+  }
+
   function handleSwap() {
     if (sourceLanguage === AUTO_LANGUAGE) return;
     cancelAutoSpeech();
     lastSpokenKeyRef.current = null;
-    const next: WorkspaceLanguages = {
-      sourceLanguage: targetLanguage,
-      targetLanguage: sourceLanguage as LanguageCode,
-    };
-    form.setValue("sourceLanguage", next.sourceLanguage);
-    form.setValue("targetLanguage", next.targetLanguage);
-    persistActiveLanguages(next);
+    const next = resolveLanguagePair(
+      {
+        sourceLanguage: targetLanguage,
+        targetLanguage: sourceLanguage as LanguageCode,
+      },
+      "both",
+    );
+    applyWorkspaceLanguages(next);
     setResult(null);
     setLastResultKey(null);
     setError(null);
@@ -521,12 +543,14 @@ export function TranslationWorkspace({ languages }: { languages: readonly Public
                   label={t.workspace.sourceLabel}
                   value={sourceLanguage}
                   onChange={(value) => {
-                    const nextSource = value as SourceLanguageCode;
-                    form.setValue("sourceLanguage", nextSource);
-                    persistActiveLanguages({
-                      sourceLanguage: nextSource,
-                      targetLanguage: targetLanguage as LanguageCode,
-                    });
+                    const next = resolveLanguagePair(
+                      {
+                        sourceLanguage: value as SourceLanguageCode,
+                        targetLanguage: targetLanguage as LanguageCode,
+                      },
+                      "source",
+                    );
+                    applyWorkspaceLanguages(next);
                   }}
                   languages={languages}
                   allowAuto
@@ -547,12 +571,14 @@ export function TranslationWorkspace({ languages }: { languages: readonly Public
                   label={t.workspace.targetLabel}
                   value={targetLanguage}
                   onChange={(value) => {
-                    const nextTarget = value as LanguageCode;
-                    form.setValue("targetLanguage", nextTarget);
-                    persistActiveLanguages({
-                      sourceLanguage: sourceLanguage as SourceLanguageCode,
-                      targetLanguage: nextTarget,
-                    });
+                    const next = resolveLanguagePair(
+                      {
+                        sourceLanguage: sourceLanguage as SourceLanguageCode,
+                        targetLanguage: value as LanguageCode,
+                      },
+                      "target",
+                    );
+                    applyWorkspaceLanguages(next);
                   }}
                   languages={languages}
                 />
