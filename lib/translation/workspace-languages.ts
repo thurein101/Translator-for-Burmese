@@ -9,7 +9,6 @@ import {
   targetLanguageSchema,
 } from "@/lib/validation/translation";
 
-export const WORKSPACE_LANGUAGES_KEY = "mt_workspace_languages_v1";
 export const WORKSPACE_LANGUAGES_EVENT = "mt:workspace-languages-change";
 
 export type WorkspaceLanguages = {
@@ -22,8 +21,9 @@ export const DEFAULT_WORKSPACE_LANGUAGES: WorkspaceLanguages = {
   targetLanguage: "my",
 };
 
-let cachedRaw: string | null | undefined;
-let cachedSelection: WorkspaceLanguages | null = null;
+// In-memory active session selection only (survives client-side navigation,
+// resets on browser refresh/new session). Persistent defaults live in Settings.
+let activeSelection: WorkspaceLanguages | null = null;
 
 function pickAlternativeTarget(source: LanguageCode): LanguageCode {
   if (source !== "en") return "en";
@@ -63,57 +63,51 @@ export function resolveLanguagePair(
   return { sourceLanguage: source, targetLanguage: target };
 }
 
-function normalize(value: unknown): WorkspaceLanguages | null {
-  if (!value || typeof value !== "object") return null;
-  const v = value as Partial<Record<keyof WorkspaceLanguages, unknown>>;
-  const source = sourceLanguageSchema.safeParse(v.sourceLanguage);
-  const target = targetLanguageSchema.safeParse(v.targetLanguage);
-  if (!source.success || !target.success) return null;
-  return resolveLanguagePair(
-    { sourceLanguage: source.data, targetLanguage: target.data },
-    "both",
-  );
-}
-
-/** Returns the active/shared translation language selection. */
-export function readWorkspaceLanguages(): WorkspaceLanguages | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(WORKSPACE_LANGUAGES_KEY);
-    if (raw === cachedRaw) return cachedSelection;
-    cachedRaw = raw;
-    cachedSelection = raw ? normalize(JSON.parse(raw)) : null;
-    return cachedSelection;
-  } catch {
-    cachedRaw = null;
-    cachedSelection = null;
-    return null;
-  }
-}
-
-export function writeWorkspaceLanguages(next: WorkspaceLanguages): void {
+function notifyWorkspaceLanguagesChange(): void {
   if (typeof window === "undefined") return;
-  const selection = normalize(next);
-  if (!selection) return;
-  const raw = JSON.stringify(selection);
-  try {
-    if (window.localStorage.getItem(WORKSPACE_LANGUAGES_KEY) === raw) return;
-    window.localStorage.setItem(WORKSPACE_LANGUAGES_KEY, raw);
-  } catch {
-    // Ignore storage errors; the in-memory active selection still applies.
-  }
-  cachedRaw = raw;
-  cachedSelection = selection;
   window.dispatchEvent(new Event(WORKSPACE_LANGUAGES_EVENT));
+}
+
+/** Returns the active (session-only) translation language selection. */
+export function readWorkspaceLanguages(): WorkspaceLanguages | null {
+  return activeSelection;
+}
+
+/** Sets the active (session-only) translation language selection. */
+export function writeWorkspaceLanguages(next: WorkspaceLanguages): void {
+  const selection = resolveLanguagePair(next, "both");
+  if (
+    activeSelection &&
+    activeSelection.sourceLanguage === selection.sourceLanguage &&
+    activeSelection.targetLanguage === selection.targetLanguage
+  ) {
+    return;
+  }
+  activeSelection = selection;
+  notifyWorkspaceLanguagesChange();
+}
+
+/**
+ * Initialize active languages once per app session from persistent Settings defaults.
+ * No-op after initialization (survives client-side navigation/remounts).
+ */
+export function initializeWorkspaceLanguagesFromDefaults(
+  defaults: WorkspaceLanguages,
+): WorkspaceLanguages {
+  if (activeSelection) return activeSelection;
+  activeSelection = resolveLanguagePair(defaults, "both");
+  notifyWorkspaceLanguagesChange();
+  return activeSelection;
+}
+
+export function hasInitializedWorkspaceLanguages(): boolean {
+  return activeSelection !== null;
 }
 
 export function subscribeWorkspaceLanguages(callback: () => void): () => void {
   if (typeof window === "undefined") return () => {};
-  const handler = () => callback();
-  window.addEventListener("storage", handler);
-  window.addEventListener(WORKSPACE_LANGUAGES_EVENT, handler);
+  window.addEventListener(WORKSPACE_LANGUAGES_EVENT, callback);
   return () => {
-    window.removeEventListener("storage", handler);
-    window.removeEventListener(WORKSPACE_LANGUAGES_EVENT, handler);
+    window.removeEventListener(WORKSPACE_LANGUAGES_EVENT, callback);
   };
 }

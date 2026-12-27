@@ -30,12 +30,7 @@ import {
   type LanguageCode,
   type SourceLanguageCode,
 } from "@/lib/translation/language-registry";
-import {
-  readWorkspaceLanguages,
-  resolveLanguagePair,
-  subscribeWorkspaceLanguages,
-  writeWorkspaceLanguages,
-} from "@/lib/translation/workspace-languages";
+import { resolveLanguagePair } from "@/lib/translation/workspace-languages";
 import { createSettingsFormSchema } from "@/lib/validation/client-schemas";
 import {
   sourceLanguageSchema,
@@ -184,11 +179,6 @@ export function SettingsView({ languages }: { languages: readonly PublicLanguage
     () => true,
     () => false,
   );
-  const activeWorkspaceLanguages = useSyncExternalStore(
-    subscribeWorkspaceLanguages,
-    readWorkspaceLanguages,
-    () => null,
-  );
   const [feedbackTick, setFeedbackTick] = useState(0);
   const appliedPrefsRef = useRef<string | null>(null);
   const activeTheme: SettingsFormValues["themePreference"] =
@@ -206,7 +196,7 @@ export function SettingsView({ languages }: { languages: readonly PublicLanguage
     defaultValues: readGuestPrefs(),
   });
 
-  // Apply stored default languages once when preferences become available.
+  // Load persistent Settings defaults once per load (not active session selections).
   // Do not re-apply on theme changes (setTheme identity changes with theme).
   useEffect(() => {
     if (sessionLoading || (isAuthenticated && prefsLoading)) return;
@@ -215,50 +205,22 @@ export function SettingsView({ languages }: { languages: readonly PublicLanguage
       : "guest";
     if (appliedPrefsRef.current === sourceKey) return;
     appliedPrefsRef.current = sourceKey;
-    const defaults = isAuthenticated
+    const stored = isAuthenticated
       ? (serverPrefs ?? readGuestPrefs())
       : readGuestPrefs();
-    const workspace = readWorkspaceLanguages();
-    const values = workspace
-      ? {
-          ...defaults,
-          defaultSourceLanguage: workspace.sourceLanguage,
-          defaultTargetLanguage: workspace.targetLanguage,
-        }
-      : defaults;
+    const resolved = resolveLanguagePair(
+      {
+        sourceLanguage: stored.defaultSourceLanguage,
+        targetLanguage: stored.defaultTargetLanguage,
+      },
+      "both",
+    );
+    const values = { ...stored, ...resolved };
     form.reset(values);
-    if (!workspace) {
-      writeWorkspaceLanguages({
-        sourceLanguage: defaults.defaultSourceLanguage,
-        targetLanguage: defaults.defaultTargetLanguage,
-      });
-    }
     if (isAuthenticated && serverPrefs) {
       setTheme(serverPrefs.themePreference);
     }
   }, [isAuthenticated, sessionLoading, prefsLoading, serverPrefs, form, setTheme]);
-
-  // Keep Settings in sync when Home (or another tab) changes the shared language pair.
-  useEffect(() => {
-    if (!activeWorkspaceLanguages) return;
-    if (form.formState.isSubmitting) return;
-    const currentSource = form.getValues("defaultSourceLanguage");
-    const currentTarget = form.getValues("defaultTargetLanguage");
-    if (
-      currentSource === activeWorkspaceLanguages.sourceLanguage &&
-      currentTarget === activeWorkspaceLanguages.targetLanguage
-    ) {
-      return;
-    }
-    form.setValue("defaultSourceLanguage", activeWorkspaceLanguages.sourceLanguage, {
-      shouldDirty: false,
-      shouldValidate: true,
-    });
-    form.setValue("defaultTargetLanguage", activeWorkspaceLanguages.targetLanguage, {
-      shouldDirty: false,
-      shouldValidate: true,
-    });
-  }, [activeWorkspaceLanguages, form]);
 
   useEffect(() => {
     if (feedbackTick === 0) return;
@@ -292,10 +254,6 @@ export function SettingsView({ languages }: { languages: readonly PublicLanguage
       } else {
         window.localStorage.setItem(GUEST_PREFS_KEY, JSON.stringify(payload));
       }
-      writeWorkspaceLanguages({
-        sourceLanguage: payload.defaultSourceLanguage,
-        targetLanguage: payload.defaultTargetLanguage,
-      });
       form.reset(payload);
       toast.success(t.common.saved);
     } catch (error) {
@@ -418,10 +376,6 @@ export function SettingsView({ languages }: { languages: readonly PublicLanguage
                             shouldDirty: true,
                             shouldValidate: true,
                           });
-                          writeWorkspaceLanguages({
-                            sourceLanguage: next.sourceLanguage,
-                            targetLanguage: next.targetLanguage,
-                          });
                         }}
                         languages={languages}
                         allowAuto
@@ -445,10 +399,6 @@ export function SettingsView({ languages }: { languages: readonly PublicLanguage
                           form.setValue("defaultTargetLanguage", next.targetLanguage, {
                             shouldDirty: true,
                             shouldValidate: true,
-                          });
-                          writeWorkspaceLanguages({
-                            sourceLanguage: next.sourceLanguage,
-                            targetLanguage: next.targetLanguage,
                           });
                         }}
                         languages={languages}

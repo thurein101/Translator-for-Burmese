@@ -45,6 +45,8 @@ import {
 } from "@/lib/translation/language-registry";
 import {
   DEFAULT_WORKSPACE_LANGUAGES,
+  hasInitializedWorkspaceLanguages,
+  initializeWorkspaceLanguagesFromDefaults,
   readWorkspaceLanguages,
   resolveLanguagePair,
   subscribeWorkspaceLanguages,
@@ -174,7 +176,7 @@ export function TranslationWorkspace({ languages }: { languages: readonly Public
     currentKeyRef.current = currentKey;
   }, [prefs, currentKey]);
 
-  // Keep Home in sync with the shared workspace language pair (Settings/Home/other tabs).
+  // Apply the active session selection on every Home mount (navigation-safe).
   useEffect(() => {
     if (!workspaceLanguages) return;
     initializedLanguagesRef.current = true;
@@ -190,18 +192,11 @@ export function TranslationWorkspace({ languages }: { languages: readonly Public
     form.setValue("targetLanguage", workspaceLanguages.targetLanguage, { shouldValidate: true });
   }, [workspaceLanguages, form]);
 
+  // Initialize the active selection from persistent Settings defaults once per app session.
   useEffect(() => {
-    if (!mounted || initializedLanguagesRef.current) return;
+    if (!mounted || initializedLanguagesRef.current || hasInitializedWorkspaceLanguages()) return;
     if (sessionLoading) return;
     if (isAuthenticated && !preferences) return;
-
-    const stored = readWorkspaceLanguages();
-    if (stored) {
-      initializedLanguagesRef.current = true;
-      form.setValue("sourceLanguage", stored.sourceLanguage, { shouldValidate: true });
-      form.setValue("targetLanguage", stored.targetLanguage, { shouldValidate: true });
-      return;
-    }
 
     const defaults = isAuthenticated
       ? preferences ?? {
@@ -209,14 +204,13 @@ export function TranslationWorkspace({ languages }: { languages: readonly Public
           defaultTargetLanguage: DEFAULT_WORKSPACE_LANGUAGES.targetLanguage,
         }
       : readGuestPrefs();
-    const next = resolveLanguagePair({
+    const next = initializeWorkspaceLanguagesFromDefaults({
       sourceLanguage: defaults.defaultSourceLanguage,
       targetLanguage: defaults.defaultTargetLanguage,
     });
     initializedLanguagesRef.current = true;
     form.setValue("sourceLanguage", next.sourceLanguage, { shouldValidate: true });
     form.setValue("targetLanguage", next.targetLanguage, { shouldValidate: true });
-    writeWorkspaceLanguages(next);
   }, [mounted, sessionLoading, isAuthenticated, preferences, form]);
 
   useEffect(() => {
