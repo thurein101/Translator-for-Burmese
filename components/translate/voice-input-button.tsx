@@ -46,6 +46,30 @@ function normalizeMimeType(value: string): string {
   return value.split(";")[0]?.trim().toLowerCase() ?? value;
 }
 
+/** Distinguish real permission denial from missing device, unsupported API, and recording failure. */
+function getUserMediaErrorCode(error: unknown): string {
+  const name = error instanceof Error ? error.name : "UnknownError";
+  console.warn("[voice] getUserMedia failed", { name });
+  switch (name) {
+    case "NotAllowedError":
+    case "PermissionDeniedError":
+      return "MICROPHONE_DENIED";
+    case "NotFoundError":
+    case "DevicesNotFoundError":
+    case "OverconstrainedError":
+      return "MICROPHONE_NOT_FOUND";
+    case "NotReadableError":
+    case "TrackStartError":
+    case "AbortError":
+      return "MICROPHONE_RECORDING_FAILED";
+    case "NotSupportedError":
+    case "SecurityError":
+      return "SPEECH_UNSUPPORTED";
+    default:
+      return "MICROPHONE_RECORDING_FAILED";
+  }
+}
+
 export function VoiceInputButton({
   language,
   onTranscript,
@@ -61,6 +85,7 @@ export function VoiceInputButton({
   const cancelBrowserRef = useRef<(() => void) | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const stopCloudRef = useRef<(() => void) | null>(null);
+  const cloudFallbackRef = useRef(false);
 
   useEffect(() => {
     return () => {
@@ -72,6 +97,7 @@ export function VoiceInputButton({
   function reset() {
     cancelBrowserRef.current = null;
     stopCloudRef.current = null;
+    cloudFallbackRef.current = false;
     setState("idle");
     setInterim("");
   }
@@ -87,17 +113,19 @@ export function VoiceInputButton({
       },
       onError: (reason) => {
         reset();
-        if (
-          reason === "not-allowed" ||
-          reason === "service-not-allowed" ||
-          reason === "audio-capture"
-        ) {
+        if (reason === "not-allowed" || reason === "audio-capture") {
           toast.error(safeMessageForCode("MICROPHONE_DENIED", locale));
           return;
         }
         if (reason === "aborted") return;
-        // Verified server-side fallback for browser recognition failures.
-        void startCloudRecording();
+        if (reason === "service-not-allowed") {
+          toast.error(safeMessageForCode("SPEECH_UNSUPPORTED", locale));
+          return;
+        }
+        // Cloud recording must be triggered by a fresh user gesture (iOS Safari).
+        // Ask the user to tap again; the next tap starts server transcription directly.
+        cloudFallbackRef.current = true;
+        toast.error(safeMessageForCode("SPEECH_RETRY_WITH_SERVER", locale));
       },
     });
   }
@@ -121,8 +149,8 @@ export function VoiceInputButton({
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch {
-      toast.error(safeMessageForCode("MICROPHONE_DENIED", locale));
+    } catch (error) {
+      toast.error(safeMessageForCode(getUserMediaErrorCode(error), locale));
       return;
     }
 
@@ -156,9 +184,8 @@ export function VoiceInputButton({
       const durationMs = Math.max(Date.now() - startedAt, MIN_RECORDING_MS);
       const blob = new Blob(chunks, { type: recorder.mimeType || mimeType });
       if (blob.size < 64 || blob.size > MAX_AUDIO_BYTES) {
-        setInterim("");
-        setState("idle");
-        toast.error(safeMessageForCode("SPEECH_FAILED", locale));
+        reset();
+        toast.error(safeMessageForCode("MICROPHONE_RECORDING_FAILED", locale));
         return;
       }
 
@@ -190,7 +217,7 @@ export function VoiceInputButton({
     recorder.onerror = () => {
       cleanup();
       reset();
-      toast.error(safeMessageForCode("SPEECH_FAILED", locale));
+      toast.error(safeMessageForCode("MICROPHONE_RECORDING_FAILED", locale));
     };
 
     recorderRef.current = recorder;
@@ -203,7 +230,13 @@ export function VoiceInputButton({
     timeoutRef.current = setTimeout(() => {
       if (recorder.state !== "inactive") recorder.stop();
     }, MAX_RECORDING_MS);
-    recorder.start(250);
+    try {
+      recorder.start(250);
+    } catch {
+      cleanup();
+      reset();
+      toast.error(safeMessageForCode("MICROPHONE_RECORDING_FAILED", locale));
+    }
   }
 
   function handleClick() {
@@ -211,6 +244,11 @@ export function VoiceInputButton({
       cancelBrowserRef.current?.();
       stopCloudRef.current?.();
       reset();
+      return;
+    }
+    if (cloudFallbackRef.current) {
+      cloudFallbackRef.current = false;
+      void startCloudRecording();
       return;
     }
     if (isBrowserSpeechRecognitionSupported()) {

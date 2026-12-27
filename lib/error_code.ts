@@ -71,6 +71,14 @@ export const ErrorCodes = {
     code: "MICROPHONE_DENIED",
     message: "မိုက်ခရိုဖုန်း အသုံးပြုခွင့် မရရှိပါ။ ဘရောင်ဇာ ခွင့်ပြုချက်ကို စစ်ဆေးပါ။",
   },
+  MICROPHONE_NOT_FOUND: {
+    code: "MICROPHONE_NOT_FOUND",
+    message: "မိုက်ခရိုဖုန်း မတွေ့ပါ။ စက်ပစ္စည်း၏ မိုက်ခရိုဖုန်းကို စစ်ဆေးပါ။",
+  },
+  MICROPHONE_RECORDING_FAILED: {
+    code: "MICROPHONE_RECORDING_FAILED",
+    message: "မိုက်ခရိုဖုန်းဖြင့် အသံမှတ်သားရန် မအောင်မြင်ပါ။ ထပ်ကြိုးစားပါ။",
+  },
   SPEECH_UNSUPPORTED: {
     code: "SPEECH_UNSUPPORTED",
     message: "ဤဘရောင်ဇာတွင် အသံဖမ်းခြင်းကို မပံ့ပိုးပါ။",
@@ -82,6 +90,11 @@ export const ErrorCodes = {
   SPEECH_FAILED: {
     code: "SPEECH_FAILED",
     message: "အသံကို စာသားအဖြစ် ပြောင်းလဲရန် မအောင်မြင်ပါ။ ထပ်ကြိုးစားပါ။",
+  },
+  SPEECH_RETRY_WITH_SERVER: {
+    code: "SPEECH_RETRY_WITH_SERVER",
+    message:
+      "အသံမှတ်သားရန် မအောင်မြင်ပါ။ ဆာဗာဖြင့် ထပ်မံကြိုးစားရန် မိုက်ခရိုဖုန်းကို ထပ်နှိပ်ပါ။",
   },
   TTS_UNSUPPORTED: {
     code: "TTS_UNSUPPORTED",

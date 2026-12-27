@@ -184,9 +184,14 @@ export const en = {
     DATABASE_ERROR: "A temporary storage problem occurred. Please try again.",
     MICROPHONE_DENIED:
       "Microphone access was denied. Please check your browser permissions.",
+    MICROPHONE_NOT_FOUND: "No microphone was found. Check your device's microphone.",
+    MICROPHONE_RECORDING_FAILED:
+      "Could not record from the microphone. Please try again.",
     SPEECH_UNSUPPORTED: "Voice input is not supported in this browser.",
     SPEECH_LANGUAGE_UNSUPPORTED: "Speech recognition is not available for this language yet.",
     SPEECH_FAILED: "Could not convert speech to text. Please try again.",
+    SPEECH_RETRY_WITH_SERVER:
+      "Speech recognition failed. Tap the microphone again to use server transcription.",
     TTS_UNSUPPORTED: "Text-to-speech is not available for this language yet.",
     INTERNAL_ERROR: "An unexpected error occurred. Please wait a moment and try again.",
   },
